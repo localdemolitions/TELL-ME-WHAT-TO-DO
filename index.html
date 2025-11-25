@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TELL ME WHAT TO DO</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Main voting area -->
+        <div class="main-content">
+            <h1>TELL ME WHAT TO DO</h1>
+            
+            <div id="timer"></div>
+            <div id="vote-counter" class="vote-counter"></div>
+
+            <!-- Voting categories -->
+            <div class="voting-section">
+                <div id="activity-section" class="category-section">
+                    <h2>Activity</h2>
+                    <ul id="activity-list" class="options-list"></ul>
+                    <div id="your-activity" class="selection-display"></div>
+                    <button id="vote-activity" class="vote-btn">Vote Activity</button>
+                </div>
+
+                <div id="outfit-section" class="category-section">
+                    <h2>Outfit</h2>
+                    <ul id="outfit-list" class="options-list"></ul>
+                    <div id="your-outfit" class="selection-display"></div>
+                    <button id="vote-outfit" class="vote-btn">Vote Outfit</button>
+                </div>
+            </div>
+
+            <!-- Results display -->
+            <div id="results" class="results-section"></div>
+        </div>
+
+        <!-- History sidebar -->
+        <aside class="history-sidebar">
+            <div id="history"></div>
+        </aside>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
