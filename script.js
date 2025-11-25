@@ -1,3 +1,23 @@
+<script type="module">
+  // Import the functions you need from the SDKs you need
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+  // TODO: Add SDKs for Firebase products that you want to use
+  // https://firebase.google.com/docs/web/setup#available-libraries
+
+  // Your web app's Firebase configuration
+  const firebaseConfig = {
+    apiKey: "AIzaSyCYFdcdFc023Y09Ctyd8VH1VxUpbAMH-94",
+    authDomain: "tell-me-what-to-do-e59fd.firebaseapp.com",
+    databaseURL: "https://tell-me-what-to-do-e59fd-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "tell-me-what-to-do-e59fd",
+    storageBucket: "tell-me-what-to-do-e59fd.firebasestorage.app",
+    messagingSenderId: "903979864932",
+    appId: "1:903979864932:web:b1846fc3b54b3435fda071"
+  };
+
+  // Initialize Firebase
+  const app = initializeApp(firebaseConfig);
+</script>
 // ============================================
 // VOTING SYSTEM CONFIGURATION
 // ============================================
@@ -30,29 +50,88 @@ let state = {
     history: [],
     currentVotes: {},
     selections: {},
-    participantVoteCount: 0
+    participantVoteCount: 0,
+    deviceId: generateDeviceId()
 };
 
-// Initialize state from localStorage
-function loadState() {
-    const saved = localStorage.getItem('performanceArtState');
-    if (saved) {
-        state = JSON.parse(saved);
-    } else {
-        // First time setup
-        Object.keys(CATEGORIES).forEach(cat => {
-            state.currentVotes[cat] = {};
-            CATEGORIES[cat].options.forEach(opt => {
-                state.currentVotes[cat][opt] = 0;
-            });
-            state.selections[cat] = '';
-        });
-        saveState();
+function generateDeviceId() {
+    let deviceId = localStorage.getItem('deviceId');
+    if (!deviceId) {
+        deviceId = 'device_' + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem('deviceId', deviceId);
     }
+    return deviceId;
 }
 
-function saveState() {
-    localStorage.setItem('performanceArtState', JSON.stringify(state));
+// Load state from Firebase
+function loadStateFromFirebase() {
+    db.ref('voting/state').on('value', (snapshot) => {
+        if (snapshot.exists()) {
+            const firebaseState = snapshot.val();
+            state.currentRound = firebaseState.currentRound || 1;
+            state.roundStartTime = firebaseState.roundStartTime || Date.now();
+            state.history = firebaseState.history || [];
+            state.currentVotes = firebaseState.currentVotes || {};
+            
+            // Initialize votes if needed
+            Object.keys(CATEGORIES).forEach(cat => {
+                if (!state.currentVotes[cat]) {
+                    state.currentVotes[cat] = {};
+                }
+                CATEGORIES[cat].options.forEach(opt => {
+                    if (!state.currentVotes[cat][opt]) {
+                        state.currentVotes[cat][opt] = 0;
+                    }
+                });
+            });
+            
+            displayOptions();
+            updateSelectedVotes();
+            displayResults();
+            updateHistory();
+        } else {
+            initializeFirebaseState();
+        }
+    });
+
+    // Load vote count for this device
+    db.ref('voting/deviceVotes/' + state.deviceId).on('value', (snapshot) => {
+        if (snapshot.exists()) {
+            state.participantVoteCount = snapshot.val().count || 0;
+            updateVoteCounter();
+        }
+    });
+}
+
+function initializeFirebaseState() {
+    const initialVotes = {};
+    Object.keys(CATEGORIES).forEach(cat => {
+        initialVotes[cat] = {};
+        CATEGORIES[cat].options.forEach(opt => {
+            initialVotes[cat][opt] = 0;
+        });
+    });
+
+    db.ref('voting/state').set({
+        currentRound: 1,
+        roundStartTime: Date.now(),
+        history: [],
+        currentVotes: initialVotes
+    });
+}
+
+function saveVotesToFirebase() {
+    db.ref('voting/state/currentVotes').set(state.currentVotes);
+    db.ref('voting/state/roundStartTime').set(state.roundStartTime);
+    db.ref('voting/state/currentRound').set(state.currentRound);
+    db.ref('voting/state/history').set(state.history);
+}
+
+function updateDeviceVoteCount() {
+    db.ref('voting/deviceVotes/' + state.deviceId).set({
+        count: state.participantVoteCount,
+        lastVoted: Date.now()
+    });
 }
 
 // ============================================
@@ -92,7 +171,6 @@ function endRound() {
     // Start new round
     state.currentRound++;
     state.roundStartTime = Date.now();
-    state.participantVoteCount = 0; // Reset vote count for new round
     
     // Reset votes
     Object.keys(CATEGORIES).forEach(cat => {
@@ -102,7 +180,11 @@ function endRound() {
         state.selections[cat] = '';
     });
 
-    saveState();
+    // Reset this device's vote count
+    state.participantVoteCount = 0;
+    updateDeviceVoteCount();
+
+    saveVotesToFirebase();
     displayOptions();
     updateSelectedVotes();
     displayResults();
@@ -150,7 +232,6 @@ function displayOptions() {
 
 function selectOption(catKey, option) {
     state.selections[catKey] = option;
-    saveState();
     displayOptions();
     updateSelectedVotes();
 }
@@ -241,13 +322,7 @@ function updateTimer() {
 // EVENT LISTENERS
 // ============================================
 document.addEventListener('DOMContentLoaded', () => {
-    loadState();
-    displayOptions();
-    updateSelectedVotes();
-    displayResults();
-    updateHistory();
-    updateVoteCounter();
-    updateTimer();
+    loadStateFromFirebase();
 
     // Voting buttons
     Object.keys(CATEGORIES).forEach(catKey => {
@@ -264,7 +339,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 state.currentVotes[catKey][selected]++;
                 state.participantVoteCount++;
                 state.selections[catKey] = '';
-                saveState();
+                saveVotesToFirebase();
+                updateDeviceVoteCount();
                 updateSelectedVotes();
                 displayResults();
                 updateVoteCounter();
@@ -278,6 +354,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Check for round updates every second
     setInterval(checkAndUpdateRound, 1000);
+
+    // Initial timer setup
+    setTimeout(() => {
+        updateTimer();
+    }, 100);
 });
 
     
